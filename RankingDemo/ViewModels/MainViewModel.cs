@@ -1,11 +1,13 @@
 using CommunityToolkit.Mvvm.ComponentModel;
 using CommunityToolkit.Mvvm.Input;
 using Microsoft.Win32;
+using OxyPlot;
 using RankingDemo.Core.Data;
 using RankingDemo.Core.Evaluation;
 using RankingDemo.Core.Features;
 using RankingDemo.Core.Models;
 using System.Collections.ObjectModel;
+using System.IO;
 
 namespace RankingDemo.Wpf.ViewModels;
 
@@ -19,7 +21,8 @@ public partial class MainViewModel : ObservableObject
         int? Points,
         int? GoalDifference,
         int? Wins,
-        string DocText);
+        string DocText,
+        int InputIndex);
 
     public sealed record MetricResultRow(string Algorithm, float PrecisionAtK, float NdcgAtK);
 
@@ -32,6 +35,9 @@ public partial class MainViewModel : ObservableObject
     [ObservableProperty] private ObservableCollection<RankedRow> _pointwiseRankedRows = new();
     [ObservableProperty] private ObservableCollection<RankedRow> _pairwiseRankedRows = new();
     [ObservableProperty] private ObservableCollection<RankedRow> _listwiseRankedRows = new();
+    [ObservableProperty]
+    [NotifyCanExecuteChangedFor(nameof(ExportRankingPlotCommand))]
+    private PlotModel? _rankingPlot;
     [ObservableProperty] private int _k = 3;
     [ObservableProperty] private string _statusMessage = "Tölts be vagy adj meg adatokat.";
 
@@ -116,10 +122,7 @@ public partial class MainViewModel : ObservableObject
     [RelayCommand]
     private void CompareAlgorithms()
     {
-        MetricResults.Clear();
-        PointwiseRankedRows.Clear();
-        PairwiseRankedRows.Clear();
-        ListwiseRankedRows.Clear();
+        ClearComparison();
 
         if (_allRows.Count == 0 || string.IsNullOrWhiteSpace(SelectedQuery))
         {
@@ -152,11 +155,54 @@ public partial class MainViewModel : ObservableObject
         MetricResults.Add(EvaluateAlgorithm("Pairwise", pairwiseRows, queryId));
         MetricResults.Add(EvaluateAlgorithm("Listwise", listwiseRows, queryId));
 
+        RankingPlot = RankComparisonPlot.Create(queryId, pointwiseRows, pairwiseRows, listwiseRows);
         StatusMessage = $"Összehasonlítás elkészült a(z) {queryId} lekérdezésre.";
     }
 
+    [RelayCommand(CanExecute = nameof(CanExportRankingPlot))]
+    private void ExportRankingPlot()
+    {
+        if (RankingPlot is null || SelectedQuery is null)
+        {
+            return;
+        }
+
+        var dialog = new SaveFileDialog
+        {
+            Title = "Rangsorábra mentése",
+            Filter = "PNG-kép (*.png)|*.png",
+            DefaultExt = ".png",
+            FileName = "rangsorabra.png"
+        };
+
+        if (dialog.ShowDialog() != true)
+        {
+            return;
+        }
+
+        try
+        {
+            var image = RankComparisonPlot.RenderPng(
+                ExtractQueryId(SelectedQuery), PointwiseRankedRows, PairwiseRankedRows, ListwiseRankedRows);
+            File.WriteAllBytes(dialog.FileName, image);
+            StatusMessage = $"Az ábra mentve: {Path.GetFileName(dialog.FileName)}";
+        }
+        catch (Exception error) when (error is IOException or UnauthorizedAccessException)
+        {
+            StatusMessage = $"Az ábrát nem sikerült menteni: {error.Message}";
+        }
+    }
+
+    private bool CanExportRankingPlot() => RankingPlot is not null;
+
     partial void OnSelectedQueryChanged(string? value)
     {
+        if (RankingPlot is not null)
+        {
+            ClearComparison();
+            StatusMessage = "A lekérdezés megváltozott. Az összehasonlítást újra kell futtatni.";
+        }
+
         RefreshRows();
     }
 
@@ -183,10 +229,16 @@ public partial class MainViewModel : ObservableObject
         }
 
         RefreshRows();
+        ClearComparison();
+    }
+
+    private void ClearComparison()
+    {
         MetricResults.Clear();
         PointwiseRankedRows.Clear();
         PairwiseRankedRows.Clear();
         ListwiseRankedRows.Clear();
+        RankingPlot = null;
     }
 
     private void RefreshRows()
@@ -222,10 +274,10 @@ public partial class MainViewModel : ObservableObject
                !string.IsNullOrWhiteSpace(row.DocId);
     }
 
-    private List<RankedRow> CreateRankedRows(LinearScoringModel model, List<RankingRow> rows)
+    private static List<RankedRow> CreateRankedRows(LinearScoringModel model, List<RankingRow> rows)
     {
         return rows
-            .Select(r =>
+            .Select((r, inputIndex) =>
             {
                 var x = FeatureExtractor.Extract(r);
                 return new RankedRow(
@@ -236,7 +288,8 @@ public partial class MainViewModel : ObservableObject
                     Points: r.Points,
                     GoalDifference: r.GoalDifference,
                     Wins: r.Wins,
-                    DocText: r.DocText);
+                    DocText: r.DocText,
+                    InputIndex: inputIndex);
             })
             .OrderByDescending(r => r.Score)
             .Select((r, index) => r with { Position = index + 1 })

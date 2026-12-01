@@ -4,6 +4,7 @@
         xmlns:d="http://schemas.microsoft.com/expression/blend/2008"
         xmlns:mc="http://schemas.openxmlformats.org/markup-compatibility/2006"
         xmlns:vm="clr-namespace:RankingDemo.Wpf.ViewModels"
+        xmlns:oxy="clr-namespace:OxyPlot.Wpf;assembly=OxyPlot.Wpf"
         mc:Ignorable="d"
         Title="Ranking Demo"
         Height="780"
@@ -29,6 +30,16 @@
             <Setter Property="Height" Value="30"/>
             <Setter Property="LineHeight" Value="30"/>
             <Setter Property="VerticalAlignment" Value="Center"/>
+        </Style>
+
+        <Style x:Key="HeaderLabelStyle" TargetType="Label">
+            <Setter Property="FontWeight" Value="SemiBold"/>
+            <Setter Property="Height" Value="30"/>
+            <Setter Property="Padding" Value="0"/>
+            <Setter Property="Margin" Value="0,0,8,0"/>
+            <Setter Property="VerticalAlignment" Value="Center"/>
+            <Setter Property="VerticalContentAlignment" Value="Center"/>
+            <Setter Property="HorizontalContentAlignment" Value="Right"/>
         </Style>
     </Window.Resources>
 
@@ -74,29 +85,28 @@
 
                 <Grid Margin="0,0,0,8">
                     <Grid.ColumnDefinitions>
-                        <ColumnDefinition Width="Auto"/>
+                        <ColumnDefinition Width="92"/>
                         <ColumnDefinition Width="360"/>
-                        <ColumnDefinition Width="Auto"/>
+                        <ColumnDefinition Width="30"/>
                         <ColumnDefinition Width="70"/>
                         <ColumnDefinition Width="Auto"/>
                     </Grid.ColumnDefinitions>
 
-                    <TextBlock Grid.Column="0"
-                               Style="{StaticResource HeaderTextBlockStyle}"
-                               Text="Lekérdezés:" HorizontalAlignment="Center"/>
+                    <Label Grid.Column="0"
+                           Style="{StaticResource HeaderLabelStyle}"
+                           Content="Lekérdezés:"/>
 
                     <ComboBox Grid.Column="1"
                               Height="30"
                               Margin="0,0,16,0"
                               ItemsSource="{Binding Queries}"
                               SelectedItem="{Binding SelectedQuery}"
-                              IsEditable="True"
-                              IsReadOnly="True"
-                              Text="{Binding SelectedQuery, TargetNullValue=Nincs aktív lekérdezés}" />
+                              IsEditable="False"
+                              IsTextSearchEnabled="True" />
 
-                    <TextBlock Grid.Column="2"
-                               Style="{StaticResource HeaderTextBlockStyle}"
-                               Text="k:" HorizontalAlignment="Center"/>
+                    <Label Grid.Column="2"
+                           Style="{StaticResource HeaderLabelStyle}"
+                           Content="k:"/>
 
                     <TextBox Grid.Column="3"
                              Height="30"
@@ -248,6 +258,41 @@
                             </DataGrid.Columns>
                         </DataGrid>
                     </GroupBox>
+                </Grid>
+            </TabItem>
+
+            <TabItem Header="Rangsorábra">
+                <Grid Margin="8">
+                    <Grid.RowDefinitions>
+                        <RowDefinition Height="Auto"/>
+                        <RowDefinition Height="*"/>
+                    </Grid.RowDefinitions>
+
+                    <Button Content="PNG mentése"
+                            HorizontalAlignment="Right"
+                            Padding="12,6"
+                            Margin="0,0,0,8"
+                            Command="{Binding ExportRankingPlotCommand}" />
+
+                    <oxy:PlotView x:Name="RankingPlotView"
+                                  Grid.Row="1"
+                                  AutomationProperties.Name="Rangsorok helyezésdiagramja"
+                                  Model="{Binding RankingPlot}" />
+
+                    <TextBlock Grid.Row="1"
+                               HorizontalAlignment="Center"
+                               Text="Még nincs összehasonlított rangsor.">
+                        <TextBlock.Style>
+                            <Style TargetType="TextBlock" BasedOn="{StaticResource {x:Type TextBlock}}">
+                                <Setter Property="Visibility" Value="Collapsed"/>
+                                <Style.Triggers>
+                                    <DataTrigger Binding="{Binding RankingPlot}" Value="{x:Null}">
+                                        <Setter Property="Visibility" Value="Visible"/>
+                                    </DataTrigger>
+                                </Style.Triggers>
+                            </Style>
+                        </TextBlock.Style>
+                    </TextBlock>
                 </Grid>
             </TabItem>
 
